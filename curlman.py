@@ -78,6 +78,30 @@ CSS = dedent("""\
         width: 1fr;
     }
 
+    #body-tab {
+        height: 1fr;
+    }
+
+    #body-tab TextArea {
+        height: 1fr;
+    }
+
+    #body-toolbar {
+        height: 1;
+        align: right middle;
+        padding: 0 1;
+    }
+
+    #clear-body-btn {
+        width: 10;
+        min-width: 10;
+        height: 1;
+        min-height: 1;
+        padding: 0 1;
+        margin: 0;
+        border: none;
+    }
+
     #send-btn {
         width: 10;
         min-width: 10;
@@ -106,7 +130,7 @@ CSS = dedent("""\
     }
 
     #request-pane {
-        height: 10;
+        height: 1fr;
         border: solid $primary;
         margin: 0 1;
     }
@@ -190,6 +214,7 @@ class CurlmanApp(App):
     BINDINGS = [
         Binding("ctrl+enter", "send", "Send Request", show=True),
         Binding("ctrl+q", "quit", "Quit", show=True),
+        Binding("ctrl+x", "quit", "Quit", show=False),
     ]
 
     def __init__(self, session_name: str = "default", **kwargs):
@@ -259,7 +284,10 @@ class CurlmanApp(App):
                         id="headers-input",
                     )
                 with TabPane("Body"):
-                    yield TextArea(id="body-input", language="json")
+                    with Vertical(id="body-tab"):
+                        yield TextArea(id="body-input", language="json")
+                        with Horizontal(id="body-toolbar"):
+                            yield Button("Clear", variant="warning", id="clear-body-btn")
 
         yield LoadingIndicator(id="loading")
 
@@ -292,6 +320,10 @@ class CurlmanApp(App):
     @on(Button.Pressed, "#send-btn")
     def on_send_pressed(self) -> None:
         self._fire_request()
+
+    @on(Button.Pressed, "#clear-body-btn")
+    def on_clear_body_pressed(self) -> None:
+        self.query_one("#body-input", TextArea).clear()
 
     @work(exclusive=True, thread=True)
     def _fire_request(self) -> None:
@@ -454,7 +486,8 @@ class CurlmanApp(App):
         # If there was stderr but request succeeded, show non-verbose warnings only
         if stderr and result.returncode == 0:
             # Filter out verbose lines (start with * > < { }) — those belong in Raw tab
-            warnings = [l for l in stderr.splitlines() if not l.startswith(("* ", "> ", "< ", "{ ", "} "))]
+            # Also filter curl informational notes (e.g. "Note: Unnecessary use of -X")
+            warnings = [l for l in stderr.splitlines() if not l.startswith(("* ", "> ", "< ", "{ ", "} ", "Note:"))]
             if warnings:
                 display_body = f"\u26a0 curl warnings:\n" + "\n".join(warnings) + "\n\n" + display_body
 
